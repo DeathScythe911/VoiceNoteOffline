@@ -1,4 +1,4 @@
-name: Build VoiceNote Offline 1.4
+name: Build VoiceNote Offline 2.0
 on:
   workflow_dispatch:
   push:
@@ -34,6 +34,13 @@ jobs:
       - name: Bundle Whisper and verify model files
         run: |
           cd assets/models
+          root=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fL --retry 3 -o denoise.onnx "$root/speech-enhancement-models/gtcrn_simple.onnx"
+          curl -fL --retry 3 -o speaker.onnx "$root/speaker-recongition-models/nemo_en_titanet_small.onnx"
+          curl -fL --retry 3 "$root/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2" | tar xjO sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx > segment.onnx
+          echo 'e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534  denoise.onnx' | sha256sum -c -
+          echo 'ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e  speaker.onnx' | sha256sum -c -
+          echo 'd582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d  segment.onnx' | sha256sum -c -
           curl -fL --retry 3 -o ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
           echo 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  ggml-small-q5_1.bin' | sha256sum -c -
           curl -fL --retry 3 -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
@@ -42,7 +49,7 @@ jobs:
       - run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
-          name: VoiceNoteOffline-1.4-Android
+          name: VoiceNoteOffline-2.0-Android
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
   release:
@@ -55,14 +62,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: VoiceNoteOffline-1.4-Android
+          name: VoiceNoteOffline-2.0-Android
           path: output
-      - name: Publish the first successful 1.4.0 build
+      - name: Publish the first successful 2.0.0 build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v1.4.0 >/dev/null 2>&1; then exit 0; fi
-          mv output/app-release.apk VoiceNoteOffline-1.4.0.apk
-          sha256sum VoiceNoteOffline-1.4.0.apk > SHA256SUMS.txt
-          gh release create v1.4.0 VoiceNoteOffline-1.4.0.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "VoiceNote Offline 1.4.0" --notes-file RELEASE.md
+          if gh release view v2.0.0 >/dev/null 2>&1; then exit 0; fi
+          mv output/app-release.apk VoiceNoteOffline-2.0.0.apk
+          sha256sum VoiceNoteOffline-2.0.0.apk > SHA256SUMS.txt
+          gh release create v2.0.0 VoiceNoteOffline-2.0.0.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "VoiceNote Offline 2.0.0" --notes-file RELEASE.md

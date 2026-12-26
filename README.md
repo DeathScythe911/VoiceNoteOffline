@@ -1,8 +1,12 @@
-# VoiceNote Offline 1.4.0
+# VoiceNote Offline 2.0.0
 
-Turn a WhatsApp voice note or an audio file into editable text on an ARM64 Android phone. Transcription works in airplane mode with the bundled models.
+- Fast uses Base and Balanced uses Small Q5. Both work offline out of the box.
+- For **Trini Pro**, choose Offline in settings, select Trini Pro, then import the separate accento-q4.bin file from Files. It uses a Trinidadian Creole English adapter merged into Whisper Large v3 Turbo. The app verifies the 524 MB model before installation.
+- For **Maximum**, import Accento first and download Parakeet once over Wi-Fi (661 MB). Open Compare versions after transcription to review up to 50 differences. Neither transcript is guaranteed correct.
+- Edit a word or phrase, then tap Learn a correction to save a proposed replacement locally. Similar-sounding name suggestions need your approval.
+- Neural noise reduction and estimated speaker labels are optional. Compare versions shows the dominant speaker for each Whisper segment. Mixed voices may share one label. These tools and Maximum support clips up to 30 minutes and need extra memory.
 
-[Download the v1.4.0 APK](https://github.com/DeathScythe911/VoiceNoteOffline/releases/download/v1.4.0/VoiceNoteOffline-1.4.0.apk) · [Android releases](https://github.com/DeathScythe911/VoiceNoteOffline/releases) · [Builds and test results](https://github.com/DeathScythe911/VoiceNoteOffline/actions/workflows/build-android-apk.yml)
+No Trinidadian accuracy benchmark or on-device speed measurement has been established for this build. Check names, numbers and dialect spellings against the recording.
 
 ## Get started
 
@@ -11,11 +15,11 @@ Turn a WhatsApp voice note or an audio file into editable text on an ARM64 Andro
 3. Share a recording from WhatsApp to VoiceNote Offline or tap **Choose audio**. Tap **Transcribe offline**. Edit the result, expand the editor, copy or share.
 4. Tap **Compare versions** to see the raw text, the dialect version, the English version and any proposed retry. Selecting a version replaces current edits.
 
-## What's new
+## Other features
 
-- Trini mode adds local expressions and place names to the recognition prompt. It selects English for offline auto-detect. It uses stock multilingual Whisper models. Accuracy varies by speaker, accent and recording.
+- Trini mode adds local expressions and place names to the recognition prompt. It selects English for offline auto-detect. Accuracy varies by speaker, accent and recording.
 - **Keep dialect** preserves recognized wording apart from your saved corrections. **Standard English** expands a limited set of common phrases. For example, “Allyuh coming down south or wah?” becomes “Are you all coming down south or what?” Check the raw version for important details. This is a rule-based aid, not a complete translator.
-- Add a name in Vocabulary or enter one correction per line, such as `Dee Bay => Debe`. Corrections match whole phrases without regard to case. Tap Done to save locally. Clear and save to remove. The app only remembers corrections you explicitly enter.
+- Add a name in Vocabulary or enter one correction per line, such as `Dee Bay => Debe`. Corrections match whole phrases without regard to case. Tap Done to save locally. Clear and save to remove. The app only remembers corrections you explicitly save.
 - **Clean up speech** applies a high-pass filter, mild steady-noise reduction and dynamic gain. Disable it if it changes quiet speech. **Skip silence** has a separate switch for faint voices.
 - **Review unclear speech** checks up to three short, timestamped passages per note when using Tiny or Base offline. It looks for repetition, unusual speech density and inaudibility markers. These are heuristics, not model confidence scores. It retries those passages from the original recording with Small Q5 and offers a separate alternative when appropriate.
 - Select **Small Q5** for an entire recording if Base struggles. It uses a 190 MB quantized model. Base uses 148 MB. The APK bundles both and Silero VAD. Allow additional free space for local model copies and decoded audio. The three smaller model families can remain in memory briefly between recordings.

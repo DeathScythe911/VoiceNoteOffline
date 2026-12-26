@@ -6,6 +6,13 @@ void main() {
   }
 
   check(
+    disagreements("Ah going Debe", "Ah going day bay").single ==
+        "debe  ↔  day bay",
+  );
+  check(disagreements("Yuh good?", "yuh good").isEmpty);
+  check(suggestions("Dee Bay", "Debe", "").contains("Dee Bay => Debe"));
+  check(suggestions("Arimah", "Arimah", "Arima").contains("Arimah => Arima"));
+  check(
     renderWords('Allyuh coming down south or wah?', '', true) ==
         'Are you all coming down south or what?',
   );

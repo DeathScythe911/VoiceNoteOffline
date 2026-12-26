@@ -92,3 +92,84 @@ bool flagged(String text, Duration span) {
       (span.inMilliseconds >= 1000 &&
           words.length * 1000 > span.inMilliseconds * 6);
 }
+
+String soundKey(String word) {
+  final clean = word.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+  if (clean.isEmpty) return '';
+  var key = clean[0];
+  const codes = '01230120022455012623010202';
+  var last = codes[clean.codeUnitAt(0) - 97];
+  for (final c in clean.codeUnits.skip(1)) {
+    final digit = codes[c - 97];
+    if (digit != '0' && digit != last) key += digit;
+    last = digit;
+  }
+  return key;
+}
+
+List<String> suggestions(String raw, String edited, String vocab) {
+  final words = RegExp(r"[a-zA-Z']+");
+  List<String> split(String text) =>
+      words.allMatches(text).map((m) => m[0]!).toList();
+  final a = split(raw), b = split(edited);
+  final found = <String>{};
+  if (a.length == b.length) {
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) found.add('${a[i]} => ${b[i]}');
+    }
+  } else {
+    int i = 0, x = a.length, y = b.length;
+    while (i < x && i < y && a[i] == b[i]) {
+      i++;
+    }
+    while (x > i && y > i && a[x - 1] == b[y - 1]) {
+      x--;
+      y--;
+    }
+    if (x > i && y > i && x - i <= 5 && y - i <= 5)
+      found.add("${a.sublist(i, x).join(' ')} => ${b.sublist(i, y).join(' ')}");
+  }
+  final hints = {
+    for (final word in split(vocab))
+      if (word.length >= 4) soundKey(word): word,
+  };
+  for (final word in a) {
+    final match = hints[soundKey(word)];
+    if (word.length >= 4 &&
+        match != null &&
+        match.toLowerCase() != word.toLowerCase())
+      found.add('$word => $match');
+  }
+  return found.take(12).toList();
+}
+
+List<String> disagreements(String original, String other) {
+  final tokens = RegExp(r"[a-z0-9']+");
+  List<String> split(String input) =>
+      tokens.allMatches(input.toLowerCase()).map((m) => m[0]!).toList();
+  final a = split(original), b = split(other);
+  final result = <String>[];
+  int i = 0, j = 0;
+  while ((i < a.length || j < b.length) && result.length < 50) {
+    if (i < a.length && j < b.length && a[i] == b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    int x = (a.length - i).clamp(0, 8), y = (b.length - j).clamp(0, 8);
+    for (int u = 0; u <= 8 && i + u < a.length; u++) {
+      for (int v = 0; v <= 8 && j + v < b.length; v++) {
+        if (u + v < x + y && a[i + u] == b[j + v]) {
+          x = u;
+          y = v;
+        }
+      }
+    }
+    String part(List<String> list, int start, int count) =>
+        count == 0 ? '…' : list.sublist(start, start + count).join(' ');
+    result.add('${part(a, i, x)}  ↔  ${part(b, j, y)}');
+    i += x;
+    j += y;
+  }
+  return result;
+}

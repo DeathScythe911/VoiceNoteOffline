@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'storage.dart';
+import 'engines.dart';
 import 'trini.dart';
 import 'voice_audio.dart';
 import 'wave.dart';
@@ -112,6 +113,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
   }
 
   int get _minimum => switch (_modelSize) {
+    'pro' || 'max' => 524016715,
     'compact' => 190085487,
     'tiny' => 77691713,
     'small' => 487601967,
@@ -171,11 +173,20 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
     'tiny' => WhisperModel.tiny,
     'small' || 'compact' => WhisperModel.small,
     'medium' => WhisperModel.medium,
-    'large' => WhisperModel.large,
+    'pro' || 'max' || 'large' => WhisperModel.large,
     _ => WhisperModel.base,
   };
 
-  String get _modelFile => _modelSize == 'compact'
+  bool get _pro => _modelSize == 'pro' || _modelSize == 'max';
+  bool _neural = false, _speakers = false, _hasAccent = false;
+  String _other = '',
+      _labels = '',
+      _nextLabels = '',
+      _nextOther = '',
+      _baseline = '';
+  String get _modelFile => _pro
+      ? 'accento-q4.bin'
+      : _modelSize == 'compact'
       ? _qName
       : _modelSize == 'large'
       ? 'ggml-large-v3.bin'
@@ -186,7 +197,9 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
   bool _saving = false;
   String _raw = '', _alternative = '';
   String _savedHints = '', _savedRules = '';
-  bool get _trini => _triniHints && (_language == 'en' || _language == 'auto');
+  bool get _trini =>
+      (_local && _pro) ||
+      _triniHints && (_language == 'en' || _language == 'auto');
   String get _prompt =>
       hintText(_vocabulary.text, _local && _trini ? _rules.text : '', _trini);
   Future<File> _preferences() async => File(
@@ -201,6 +214,8 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       if (!mounted || _busy || _settings) return;
       setState(() {
         _triniHints = prefs['enabled'] == true;
+        _neural = prefs['neural'] == true;
+        _speakers = prefs['speakers'] == true;
         _clean = prefs['clean'] != false;
         _retry = prefs['retry'] != false;
         _standard = prefs['standard'] == true;
@@ -235,6 +250,8 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
           'rules': rules,
           'enabled': _triniHints,
           'clean': _clean,
+          'neural': _neural,
+          'speakers': _speakers,
           'retry': _retry,
           'standard': _standard,
         }),
@@ -254,8 +271,27 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
   static const _qName = 'ggml-small-q5_1.bin';
   Future<String> _qPath() async =>
       path.join(await WhisperController.getModelDir(), _qName);
-  Future<String> _location(WhisperModel selected) =>
-      _modelSize == 'compact' ? _qPath() : _whisper.getPath(selected);
+  Future<String> _location(WhisperModel selected) => _pro
+      ? _assetPath(_modelFile)
+      : _modelSize == 'compact'
+      ? _qPath()
+      : _whisper.getPath(selected);
+
+  Future<String> _assetPath(String name) async =>
+      path.join(await WhisperController.getModelDir(), name);
+  Future<String> _asset(String name) async {
+    final file = File(await _assetPath(name));
+    if (!await file.exists()) {
+      final bytes = await rootBundle.load('assets/models/$name');
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+    }
+    return file.path;
+  }
 
   Future<String> _localText() async {
     _idle?.cancel();
@@ -266,12 +302,33 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
     final cleanPath = '$source.clean.wav';
     final retryPath = '$source.retry.wav';
     var input = source;
+    final filtered = '$source.gt.wav';
     final prompt = _prompt;
     final lang = _trini ? 'en' : _language;
     final engine = Whisper(model: _model);
     try {
       final vad = _filter ? await _speechModel() : null;
-      if (_trini && _clean) {
+      if (_neural || _speakers || _modelSize == 'max') {
+        if (!await makeClip(
+          source,
+          cleanPath,
+          clean: !_neural && _trini && _clean,
+        ))
+          throw const FormatException('Unable to prepare audio');
+        input = cleanPath;
+        if (await File(cleanPath).length() > 32000 * 1800)
+          throw const FormatException(
+            'Use a clip under 30 minutes for advanced tools.',
+          );
+        if (_neural) {
+          try {
+            await enhance(await _asset('denoise.onnx'), cleanPath, filtered);
+            input = filtered;
+          } catch (_) {
+            _extra += ' Noise removal unavailable.';
+          }
+        }
+      } else if (_trini && _clean) {
         if (mounted)
           setState(
             () => _status = 'Balancing speech and reducing background noise…',
@@ -290,7 +347,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
           initialPrompt: prompt.isEmpty ? null : prompt,
           noContext: true,
           maxContext: 64,
-          isNoTimestamps: !(_trini && _retry),
+          isNoTimestamps: !(_speakers || (_trini && _retry)),
           suppressNonSpeechTokens: true,
           keepModelLoaded: warm,
           vadModelPath: vad,
@@ -303,6 +360,37 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       );
       final original = result.text.trim();
       final parts = result.segments ?? const <WhisperTranscribeSegment>[];
+      final dir = await WhisperController.getModelDir();
+      if (_modelSize == 'max' && original.isNotEmpty) {
+        if (mounted)
+          setState(() {
+            _status = 'Comparing with Parakeet…';
+            _progress = 0;
+          });
+        try {
+          await _whisper.releaseModel();
+          _nextOther = await secondPass(dir, input);
+          if (_nextOther.isEmpty) _extra += ' Parakeet found no speech.';
+        } catch (_) {
+          _extra += ' Parakeet unavailable. Kept Accento.';
+        }
+      }
+      if (_speakers && parts.isNotEmpty) {
+        try {
+          await _asset('segment.onnx');
+          await _asset('speaker.onnx');
+          _nextLabels = await labelSpeakers(dir, cleanPath, [
+            for (final p in parts)
+              (
+                p.fromTs.inMilliseconds / 1000,
+                p.toTs.inMilliseconds / 1000,
+                p.text,
+              ),
+          ]);
+        } catch (_) {
+          _extra += ' Speaker estimates unavailable.';
+        }
+      }
       if (!_trini ||
           !_retry ||
           !['tiny', 'base'].contains(_modelSize) ||
@@ -373,6 +461,8 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       return original;
     } finally {
       for (final f in [
+        filtered,
+        '$filtered.wav',
         cleanPath,
         '$cleanPath.wav',
         retryPath,
@@ -392,9 +482,45 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
   }
 
   String _pending = '', _extra = '';
+  Future<void> _learn() async {
+    final choices = suggestions(
+      _baseline,
+      _text.text,
+      '${_vocabulary.text}, Chaguanas, Debe, Penal, Tunapuna, Arima, Maracas, Couva, Scarborough',
+    );
+    if (choices.isEmpty) {
+      _showError('Edit a word or short phrase first, then tap Learn.');
+      return;
+    }
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(
+            title: Text('Remember one correction'),
+            subtitle: Text(
+              'Edits and similar-sounding names. Tap to save a rule on this phone for future Trini transcripts.',
+            ),
+          ),
+          for (final c in choices)
+            ListTile(title: Text(c), onTap: () => Navigator.pop(ctx, c)),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    _rules.text = '${_rules.text.trim()}\n$choice'.trim();
+    await _savePreferences();
+    if (mounted && _rules.text == _savedRules)
+      setState(() => _status = 'Saved • $choice');
+  }
+
   Future<void> _compare() async {
     final versions = {
       'Original': _raw,
+      if (_other.isNotEmpty) 'Parakeet': _other,
+      if (_labels.isNotEmpty) 'Estimated speakers': _labels,
       'Dialect': renderWords(_raw, _rules.text, false),
       'Standard English': renderWords(_raw, _rules.text, true),
       if (_alternative.isNotEmpty) 'Small retry': _alternative,
@@ -416,6 +542,17 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
               const Text('Using a version replaces your current edits.'),
+              if (_other.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Words to review • Accento ↔ Parakeet',
+                  style: TextStyle(color: _accent),
+                ),
+                const Text(
+                  'Disagreements are clues, not confidence scores. Showing up to 50.',
+                ),
+                SelectableText(disagreements(_raw, _other).join('\n')),
+              ],
               for (final item in versions.entries) ...[
                 const Divider(height: 30),
                 Text(
@@ -438,7 +575,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       ),
     );
     if (choice != null && mounted && !_busy && _raw == versions['Original'])
-      setState(() => _text.text = choice);
+      setState(() => _text.text = _baseline = choice);
   }
 
   @override
@@ -549,7 +686,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
         _audio = copy;
         _displayName = name ?? path.basename(sourcePath);
         _text.clear();
-        _raw = '';
+        _other = _labels = _raw = '';
         _alternative = '';
         _progress = 0;
         _status = _mode == 'offline'
@@ -591,7 +728,13 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
     final name = _modelFile;
     setState(() => _checking = true);
     try {
-      final installed = await _copyBundledModelIfPresent(selected, name);
+      _hasAccent =
+          _pro && await looksLikeModel(File(await _assetPath(name)), _minimum);
+      final installed = _pro
+          ? _hasAccent &&
+                (_modelSize != 'max' ||
+                    await ready(await WhisperController.getModelDir()))
+          : await _copyBundledModelIfPresent(selected, name);
       if (!mounted || selected != _model) return;
       setState(() => _modelReady = installed);
     } catch (error) {
@@ -612,6 +755,18 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       _status = 'Downloading model. Use Wi-Fi and keep enough free storage…';
     });
     try {
+      if (_pro) {
+        await downloadPack(await WhisperController.getModelDir(), (percent) {
+          if (mounted && percent != _progress)
+            setState(() => _progress = percent);
+        });
+        if (mounted)
+          setState(() {
+            _modelReady = true;
+            _status = 'Both engines ready offline.';
+          });
+        return;
+      }
       final client = HttpClient()
         ..connectionTimeout = const Duration(seconds: 25);
       try {
@@ -660,7 +815,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       if (chosen.path == null) {
         throw const FileSystemException('No local model path.');
       }
-      if (chosen.name.toLowerCase() != _modelFile) {
+      if (!_pro && chosen.name.toLowerCase() != _modelFile) {
         throw FormatException('Select $_modelFile from whisper.cpp.');
       }
       setState(() {
@@ -671,6 +826,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       if (!await source.exists() || await source.length() < 1000000) {
         throw const FormatException('The model file appears incomplete.');
       }
+      if (_pro) await verifyPack(source, accentoHash);
       final target = File(await _location(_model));
       await target.parent.create(recursive: true);
       await install(
@@ -681,7 +837,8 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       );
       if (!mounted) return;
       setState(() {
-        _modelReady = true;
+        _hasAccent = _pro;
+        _modelReady = _modelSize != 'max';
         _status = 'Offline model imported.';
       });
     } catch (error) {
@@ -804,7 +961,7 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
     try {
       final timer = Stopwatch()..start();
       String transcript;
-      _pending = '';
+      _nextLabels = _nextOther = _pending = '';
       _extra = '';
       if (_mode == 'online') {
         transcript = await _transcribeOnline(_audio!);
@@ -814,9 +971,11 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       if (!mounted) return;
       setState(() {
         if (transcript.isNotEmpty) {
-          _raw = _trini ? transcript : '';
+          _other = _nextOther;
+          _labels = _nextLabels;
+          _raw = _trini || _labels.isNotEmpty ? transcript : '';
           _alternative = _pending;
-          _text.text = _trini
+          _text.text = _baseline = _trini
               ? renderWords(transcript, _rules.text, _standard)
               : transcript;
         }
@@ -897,8 +1056,10 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
   };
   static const _models = {
     'tiny': 'Tiny',
-    'base': 'Base',
-    'compact': 'Small Q5',
+    'pro': 'Trini Pro',
+    'max': 'Maximum',
+    'base': 'Fast',
+    'compact': 'Balanced',
     'small': 'Small',
     'medium': 'Medium',
     'large': 'Large V3',
@@ -1076,6 +1237,12 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
         ),
       ),
     );
+    if (_local && _pro) {
+      _showError(
+        'Accento uses English. Select another model to switch languages.',
+      );
+      return;
+    }
     if (mounted && choice != null && !_busy) setState(() => _language = choice);
   }
 
@@ -1383,6 +1550,14 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
                           ),
                           const SizedBox(height: 20),
                         ],
+                        if (_raw.isNotEmpty && _local && _trini)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: _busy || _saving ? null : _learn,
+                              child: const Text('Learn a correction'),
+                            ),
+                          ),
                         if (_raw.isNotEmpty)
                           Align(
                             alignment: Alignment.centerLeft,
@@ -1465,8 +1640,16 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
             value: 'tiny',
             child: Text('Tiny • fastest • ~75 MB'),
           ),
-          DropdownMenuItem(value: 'base', child: Text('Base • ~142 MB')),
-          DropdownMenuItem(value: 'compact', child: Text('Small Q5 • 190 MB')),
+          DropdownMenuItem(value: 'base', child: Text('Fast • Base')),
+          DropdownMenuItem(
+            value: 'compact',
+            child: Text('Balanced • Small Q5'),
+          ),
+          DropdownMenuItem(value: 'pro', child: Text('Trini Pro • Accento Q4')),
+          DropdownMenuItem(
+            value: 'max',
+            child: Text('Maximum • Accento + Parakeet'),
+          ),
           DropdownMenuItem(value: 'small', child: Text('Small • ~466 MB')),
           DropdownMenuItem(value: 'medium', child: Text('Medium • ~1.5 GB')),
           DropdownMenuItem(
@@ -1481,6 +1664,10 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
                 _release();
                 setState(() {
                   _modelSize = value;
+                  if (_pro) {
+                    _language = 'en';
+                    _triniHints = true;
+                  }
                   _modelReady = false;
                 });
                 unawaited(_refreshModel());
@@ -1492,6 +1679,10 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
             ? 'Preparing offline model…'
             : _modelReady
             ? 'Ready for offline use'
+            : _pro
+            ? (_hasAccent
+                  ? 'Add Parakeet once over Wi-Fi (661 MB).'
+                  : 'Import accento-q4.bin (524 MB) from Files. Maximum also needs Parakeet.')
             : 'Not installed — download once on Wi-Fi or import from Files.',
         style: TextStyle(
           color: _modelReady ? const Color(0xFF8AEAC5) : _muted,
@@ -1506,6 +1697,26 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
         value: _filter,
         onChanged: _busy ? null : (v) => setState(() => _filter = v),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Neural noise reduction'),
+        subtitle: const Text(
+          'For noisy clips under 30 min. Overrides basic cleanup.',
+        ),
+        value: _neural,
+        onChanged: _busy ? null : (v) => setState(() => _neural = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Estimate speakers'),
+        subtitle: const Text('One label per segment in Compare • under 30 min'),
+        value: _speakers,
+        onChanged: _busy ? null : (v) => setState(() => _speakers = v),
+      ),
+      if (_pro)
+        const Text(
+          'English only • High memory use. Maximum compares both engines for clips under 30 min.',
+        ),
       if (_modelSize == 'medium' || _modelSize == 'large') ...[
         const SizedBox(height: 7),
         const Text(
@@ -1516,16 +1727,18 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
       ],
       if (!_modelReady && !_checking) ...[
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _busy ? null : _downloadFreeModel,
-          icon: const Icon(Icons.download_rounded),
-          label: const Text('Download free offline model'),
-        ),
-        TextButton.icon(
-          onPressed: _busy ? null : _importModel,
-          icon: const Icon(Icons.folder_open_rounded),
-          label: const Text('Or import model from Files'),
-        ),
+        if (!_pro || _hasAccent)
+          FilledButton.icon(
+            onPressed: _busy ? null : _downloadFreeModel,
+            icon: const Icon(Icons.download_rounded),
+            label: const Text('Download free offline model'),
+          ),
+        if (!_pro || !_hasAccent)
+          TextButton.icon(
+            onPressed: _busy ? null : _importModel,
+            icon: const Icon(Icons.folder_open_rounded),
+            label: const Text('Import model from Files'),
+          ),
       ],
     ] else ...[
       DropdownButtonFormField<String>(
@@ -1586,12 +1799,12 @@ class _TranscriptionScreenState extends State<TranscriptionScreen>
     const SizedBox(height: 6),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      value: _triniHints,
+      value: _triniHints || (_local && _pro),
       title: const Text('Trini mode'),
       subtitle: const Text(
         'Trinidad & Tobago English. Choose English or Auto-detect to use local expressions and place names.',
       ),
-      onChanged: _busy
+      onChanged: _busy || (_local && _pro)
           ? null
           : (value) {
               setState(() => _triniHints = value);
