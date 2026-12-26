@@ -6,5 +6,7 @@ if [[ ! -d android ]]; then
   exit 1
 fi
 flutter pub get
+python3 tools/prepare_android.py
+python3 tools/branding.py
 flutter build apk --release --target-platform android-arm64
 printf '\nAPK created at build/app/outputs/flutter-apk/app-release.apk\n'

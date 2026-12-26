@@ -1,10 +1,5 @@
-Optional, fully offline from first launch:
-Put an official Whisper ggml model here BEFORE building:
-  ggml-tiny.bin  (multilingual)
-  ggml-base.bin  (multilingual, recommended)
-  ggml-small.bin (multilingual, higher accuracy)
-
-Source: https://huggingface.co/ggerganov/whisper.cpp/tree/main
-If no model is bundled, tap "Download free model" once (internet needed
-for that download only). Speech recognition itself is offline, unlimited,
-with no tokens or subscription.
+The build downloads multilingual Whisper ggml-base.bin and ggml-small-q5_1.bin from
+https://huggingface.co/ggerganov/whisper.cpp
+The included voice-v6.bin is ggml-silero-v6.2.0.bin from
+https://huggingface.co/ggml-org/whisper-vad
+See WHISPER-LICENSE.txt and SILERO-LICENSE.txt. Use the workflow to verify hashes.

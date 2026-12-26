@@ -1,160 +1,31 @@
-VoiceNoteOffline 🎙️
+# VoiceNote Offline 1.4.0
 
-Free WhatsApp Voice Note Transcription — Offline & Online
+Turn a WhatsApp voice note or an audio file into editable text on an ARM64 Android phone. Transcription works in airplane mode with the bundled models.
 
-VoiceNoteOffline is a Flutter-based mobile application that converts WhatsApp voice notes and audio recordings into text using Whisper speech recognition models.
+[Download the v1.4.0 APK](https://github.com/DeathScythe911/VoiceNoteOffline/releases/download/v1.4.0/VoiceNoteOffline-1.4.0.apk) · [Android releases](https://github.com/DeathScythe911/VoiceNoteOffline/releases) · [Builds and test results](https://github.com/DeathScythe911/VoiceNoteOffline/actions/workflows/build-android-apk.yml)
 
-The application focuses on privacy, accessibility, and improved transcription of different English accents, including Trinidadian and Caribbean speech.
+## Get started
 
-📥 Download VoiceNoteOffline for Android
+1. Download the APK from a completed release and open it on your phone. If you use an Actions artifact, unzip it first. Android can update a previous installation only when the signing certificate matches. Save important text and preferences before removing a differently signed version.
+2. Tap the sliders, choose Offline, enable **Trini mode** and tap **Done**. Use English or Auto-detect for Trinidadian speech. An explicit non-English language disables the dialect rules.
+3. Share a recording from WhatsApp to VoiceNote Offline or tap **Choose audio**. Tap **Transcribe offline**. Edit the result, expand the editor, copy or share.
+4. Tap **Compare versions** to see the raw text, the dialect version, the English version and any proposed retry. Selecting a version replaces current edits.
 
-"⬇️ DOWNLOAD VOICENOTEOFFLINE APK" (https://github.com/DeathScythe911/VoiceNoteOffline/actions/runs/41159281998/artifacts/13025524553)
+## What's new
 
-Version: 1.1.0+2
+- Trini mode adds local expressions and place names to the recognition prompt. It selects English for offline auto-detect. It uses stock multilingual Whisper models. Accuracy varies by speaker, accent and recording.
+- **Keep dialect** preserves recognized wording apart from your saved corrections. **Standard English** expands a limited set of common phrases. For example, “Allyuh coming down south or wah?” becomes “Are you all coming down south or what?” Check the raw version for important details. This is a rule-based aid, not a complete translator.
+- Add a name in Vocabulary or enter one correction per line, such as `Dee Bay => Debe`. Corrections match whole phrases without regard to case. Tap Done to save locally. Clear and save to remove. The app only remembers corrections you explicitly enter.
+- **Clean up speech** applies a high-pass filter, mild steady-noise reduction and dynamic gain. Disable it if it changes quiet speech. **Skip silence** has a separate switch for faint voices.
+- **Review unclear speech** checks up to three short, timestamped passages per note when using Tiny or Base offline. It looks for repetition, unusual speech density and inaudibility markers. These are heuristics, not model confidence scores. It retries those passages from the original recording with Small Q5 and offers a separate alternative when appropriate.
+- Select **Small Q5** for an entire recording if Base struggles. It uses a 190 MB quantized model. Base uses 148 MB. The APK bundles both and Silero VAD. Allow additional free space for local model copies and decoded audio. The three smaller model families can remain in memory briefly between recordings.
 
-Platform: Android
+## Privacy
 
-Cost: Free
+Offline recognition runs locally. Other models require a one-time download or import. Optional online mode sends the selected audio and vocabulary hints to Groq only after you enter a key, approve the recording and submit. The API key stays in memory. Personal replacement rules run locally. Saved settings and vocabulary are in the app's private storage. Temporary WAV files are removed after processing. File picker and OS caches may persist. Copy any important transcript before changing recordings.
 
-Build Status: Successfully compiled using GitHub Actions
+## Build and test
 
-Installation
+See [Build on GitHub](BUILD_ON_GITHUB.md) and the [workflow](.github/workflows/build-android-apk.yml). The source archive excludes large recognition weights. The build downloads them and verifies their hashes. Android is the target for this release. The older iOS templates are untested.
 
-1. Click the download link above while signed into GitHub.
-2. Download the APK artifact ZIP.
-3. Extract the downloaded file.
-4. Open "app-release.apk".
-5. Follow the Android installation prompts.
-6. Launch VoiceNoteOffline and begin transcribing.
-
-Note: This direct GitHub Actions artifact link expires on November 14, 2026. If the download is unavailable, visit the "GitHub Actions page" (https://github.com/DeathScythe911/VoiceNoteOffline/actions) to find a newer successful Android build.
-
-✨ Features
-
-- 100% offline transcription after installing a Whisper model.
-- Optional online transcription using Groq's free API tier.
-- Multiple offline AI models: Tiny, Base, Small, Medium and Large V3.
-- Online Whisper Large V3 Turbo and Large V3 for higher-capability transcription.
-- Trinidadian English vocabulary hints to assist recognition of local expressions.
-- Custom vocabulary hints for personal names and unfamiliar words.
-- WhatsApp voice-note support through file sharing or importing.
-- Editable transcripts that can be copied and shared.
-- No paid subscription required for offline transcription.
-
-🧠 Transcription Modes
-
-Mode| AI Model| Internet Required
-Offline Fast| Tiny / Base| No
-Offline Balanced| Small| No
-Offline Advanced| Medium / Large V3| No
-Online Fast| Large V3 Turbo| Yes
-Online Advanced| Large V3| Yes
-
-Offline models must first be downloaded or imported. Larger models generally require more RAM, storage and processing power.
-
-Groq's online free tier has rate limits and usage restrictions. Unlimited free cloud transcription is not guaranteed.
-
-📱 How to Use
-
-Offline Mode
-
-1. Open VoiceNoteOffline.
-2. Select Offline.
-3. Choose your preferred Whisper model.
-4. Download or import the model if necessary.
-5. Import a WhatsApp voice note.
-6. Choose the spoken language.
-7. Select Transcribe on this device.
-
-Your recording remains on your device during offline transcription.
-
-Online Mode
-
-1. Visit "Groq Console" (https://console.groq.com/keys).
-2. Create a free account and generate an API key.
-3. Select Online in VoiceNoteOffline.
-4. Choose Whisper Large V3 Turbo or Large V3.
-5. Enter your API key.
-6. Select an audio recording.
-7. Approve uploading the recording to Groq.
-8. Tap Transcribe online.
-
-Your recording is uploaded to Groq for processing when you use online mode.
-
-🇹🇹 Trinidadian and Caribbean Speech Recognition
-
-VoiceNoteOffline offers optional Trinidad and Tobago English vocabulary hints.
-
-Examples include:
-
-- Allyuh
-- Doh
-- Cyah
-- Buss out
-- Lime
-- Vex
-
-Users can also enter custom names and expressions.
-
-These hints provide context to Whisper but do not guarantee accurate recognition of Caribbean dialects. Rapid speech, laughter, overlapping voices and poor audio quality can still cause transcription errors.
-
-🎧 Supported Audio Formats
-
-Common supported formats include:
-
-- OPUS / OGG
-- MP3
-- M4A
-- WAV
-- FLAC
-- WebM
-
-Format compatibility may vary depending on the selected processing mode.
-
-🔒 Privacy
-
-Offline transcription is performed locally on the phone.
-
-Online processing requires the user to select Online mode, enter an API key and approve uploading the selected audio.
-
-The application does not automatically access private WhatsApp conversations.
-
-API keys are retained in application memory during the session rather than permanently stored.
-
-🍎 iOS Compatibility
-
-The Flutter project includes iOS source support and Share Extension starter templates.
-
-An iOS application must be compiled using Xcode on macOS. Native iOS building and testing are still pending.
-
-Android APK files cannot be installed on iPhones.
-
-⚙️ Technologies Used
-
-- Flutter and Dart
-- Whisper / whisper.cpp
-- Groq Speech-to-Text API
-- GitHub Actions
-- Android and iOS platform integrations
-
-⚠️ Limitations
-
-- Transcription accuracy depends on model choice and recording quality.
-- Larger offline models may be slow or exceed available phone RAM.
-- Online transcription requires internet access and is subject to Groq's limits.
-- Supported formats may vary by provider.
-- Successful APK compilation does not guarantee every feature has been tested on a physical device.
-
-📌 Project Status
-
-Current version: 1.1.0+2
-
-Android: APK successfully built through GitHub Actions.
-
-iOS: Development source available; native build and testing pending.
-
-Future improvements: Better Caribbean dialect recognition, transcription benchmarking, and improved handling of laughter and background noise.
-
----
-
-VoiceNoteOffline — Making voice-note transcription more accessible, private and flexible.
+Model sources and licenses are listed in [assets/models](assets/models/README.txt). DM Sans uses the [SIL Open Font License](assets/fonts/OFL.txt).

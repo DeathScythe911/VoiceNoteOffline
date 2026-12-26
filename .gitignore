@@ -1,0 +1,17 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+android/.gradle/
+ios/Pods/
+*.apk
+*.ipa
+.DS_Store
+assets/models/ggml-*.bin
+*.jks
+*.keystore
+android/local.properties
+__pycache__/
